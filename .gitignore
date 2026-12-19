@@ -1,8 +1,16 @@
+# Python
 .venv/
 __pycache__/
-*.pyc
+*.py[cod]
+
+# Secrets
 .env
-.env.example
-data/processed/
-eval/results.json
-eval/results_partial_backup.json
+!.env.example
+
+# Supplied data pack and generated data
+data/
+
+# Generated evaluation outputs
+eval/results*.json
+
+eval/results_offline_baseline*.json
