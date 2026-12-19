@@ -1,125 +1,158 @@
-# NFIT Student Help Desk (RAG)
+# NFIT Student Help Desk – RAG System
 
-A terminal-based Retrieval-Augmented Generation (RAG) help desk for the four supplied Northfield Institute of Technology (NFIT) PDFs. NFIT and its policies are fictional; answers must come only from the supplied data pack.
+## 1. Project Overview
 
-## Capstone contract
+The NFIT Student Help Desk is a Retrieval-Augmented Generation (RAG) application designed to answer student queries using official institute documents.
 
-The public entry point is `ask(question)` in `helpdesk/pipeline.py`. It returns exactly these fields:
+The system retrieves relevant information from the supplied academic regulations, examination circulars, attendance circulars, and fee policies. It uses Google Gemini to generate answers grounded in retrieved document content.
 
-```json
-{
-  "answer": "the reply, in plain words",
-  "sources": [{"doc": "nfit_fee_and_refund_policy_2026-27.pdf", "page": 1}],
-  "dont_know": false
-}
-```
+The application is designed to provide reliable answers, cite supporting sources, and avoid generating unsupported information.
 
-PDF page numbers start at 1. Unsupported questions and individual approval predictions are declined. The assistant does not change or submit student records. No NFIT fee, rule, deadline, or contact detail is hard-coded as an answer.
+## 2. Key Features
 
-## Requirements
+- PDF document processing and text extraction.
+- Clause-aware document chunking.
+- Table-aware chunking to preserve structured information.
+- Google Gemini embeddings for semantic representation.
+- FAISS vector indexing for similarity search.
+- Hybrid retrieval combining semantic similarity and keyword matching.
+- Clause matching to improve retrieval relevance.
+- Gemini-based answer generation.
+- Source citations containing document filenames and page numbers.
+- Explicit handling of unsupported questions.
+- Refusal of requests to modify institute records.
 
-- Python 3.10 or later
-- A free Gemini API key stored only in the local `.env` file
-- The four source PDFs in `data/documents/`
-- Internet access to install packages and call the Gemini API for both embeddings and answer generation
+## 3. Technology Stack
 
-## Project setup (Command Prompt / CMD)
+| Component | Technology |
+|---|---|
+| Programming language | Python 3.10+ |
+| Embeddings | Google Gemini Embedding 2 |
+| Answer generation | Google Gemini |
+| Vector database/index | FAISS |
+| Numerical processing | NumPy |
+| PDF extraction | PyMuPDF, pdfplumber |
+| Environment configuration | python-dotenv |
 
-Run these commands from the project root:
-
-```cmd
-python -m venv .venv
-.venv\Scripts\activate.bat
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-if not exist .env copy .env.example .env
-```
-
-Open `.env` and set your own key:
+## 4. Project Structure
 
 ```text
-GEMINI_API_KEY=your_real_key_here
-GEMINI_MODEL=gemini-3.8-flash
-GEMINI_EMBEDDING_MODEL=gemini-embedding-2
-GEMINI_EMBEDDING_DIMENSION=768
+genai-nexus-m2-capstone-AxaMariam/
+│
+├── data/
+│   ├── documents/
+│   ├── questions/
+│   └── processed/
+│
+├── eval/
+│   ├── test_set.json
+│   ├── score.py
+│   ├── evaluate.py
+│   └── experiments.md
+│
+├── helpdesk/
+│   ├── document_processor.py
+│   ├── chunking.py
+│   ├── embeddings.py
+│   ├── vector_store.py
+│   ├── retrieval.py
+│   ├── answer_generator.py
+│   └── pipeline.py
+│
+├── ask.py
+├── run_questions.py
+├── requirements.txt
+├── .env.example
+└── README.md
 ```
 
-Never put the real key in source code, README, screenshots, Git commits, or the public repository. `.gitignore` excludes `.env`, `.venv/`, and `data/`.
+## 5. Processing Pipeline
 
-## Source documents
+1. **Document ingestion:** Reads the supplied PDF documents.
+2. **Text extraction:** Extracts document text and relevant tables.
+3. **Chunking:** Splits content into manageable, context-aware chunks while preserving clauses and tables.
+4. **Embedding generation:** Generates vector embeddings using Google Gemini.
+5. **Vector indexing:** Stores embeddings in a FAISS index.
+6. **Retrieval:** Combines semantic similarity, keyword relevance, and clause matching.
+7. **Answer generation:** Uses Gemini to generate answers grounded in retrieved evidence.
+8. **Source validation:** Checks evidence references and returns document and page citations.
 
-Place these exact original PDF files in `data/documents/`:
+## 6. Installation
 
-- `nfit_academic_regulations_r2024.pdf`
-- `nfit_fee_and_refund_policy_2026-27.pdf`
-- `circular_AC-07-2026_attendance.pdf`
-- `circular_EX-03-2026_examinations.pdf`
+Clone the repository:
 
-The `data/` directory is local and is excluded from Git as required by the brief. Do not retype policy facts into the code or prompts.
+```powershell
+git clone <repository-url>
+cd genai-nexus-m2-capstone-AxaMariam
+```
 
-## Build the RAG index
+Create and activate a virtual environment:
 
-Run each stage from the project root, in this order:
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+```
 
-```cmd
+Install dependencies:
+
+```powershell
+pip install -r requirements.txt
+```
+
+Create a `.env` file using `.env.example` and configure the required Gemini API settings.
+
+Do not commit API keys or other credentials.
+
+## 7. Build the Document Index
+
+Run the document-processing and indexing stages in the order implemented by the project:
+
+```powershell
 python -m helpdesk.document_processor
 python -m helpdesk.chunking
 python -m helpdesk.vector_store
 ```
 
-The ingestion step keeps document names, dates, PDF page numbers, and real extracted tables. Table extraction deliberately does not apply pdfplumber's text-only fallback to prose-only pages, because that fallback misclassifies ordinary paragraph lines as tables in these PDFs. Chunking creates clause-aware text chunks, retains each Markdown table as one intact chunk, and adds a manifest fingerprint. Retrieval rejects a missing or stale manifest/index instead of silently mixing an old FAISS index with new chunks.
+The processed chunks, embeddings, and FAISS index are stored under `data/processed/`.
 
-The vector store uses Google Gemini Embedding 2 through the same `GEMINI_API_KEY` used for answer generation. No Hugging Face account, HF_TOKEN, sentence-transformers package, or local embedding-model download is required. Gemini Embedding 2 returns one embedding for each separate `Content` object; the implementation uses that behavior so each chunk gets its own FAISS vector. It formats document inputs as `title: ... | text: ...` and question inputs with the documented `task: question answering | query: ...` prefix. The configured vector size is 768. The first build and each new query call the Gemini API, so Gemini API quotas and availability still apply.
+## 8. Ask Questions
 
-## Ask one question
+Run the help desk interface:
 
-```cmd
-python ask.py "What does clause 4.3 say?"
+```powershell
+python ask.py "What is the minimum attendance requirement?"
 ```
 
-## Run the official ten-question test set
+The system returns an answer with supporting document references when evidence is available.
 
-`eval/test_set.json` is the test set copied from the supplied sample questions. Generate results and score them with the scoring script:
+## 9. Evaluation
 
-```cmd
-python run_questions.py eval/test_set.json eval/results.json
-python eval/score.py eval/test_set.json eval/results.json
+The project includes a ten-question evaluation set and a scoring script.
+
+Run the evaluation:
+
+```powershell
+python run_questions.py eval\test_set.json eval\results_final.json
+python eval\score.py eval\test_set.json eval\results_final.json
 ```
 
-Or use the evaluation wrapper:
+The evaluation checks answer correctness, source correctness, and appropriate refusal or unsupported-answer behaviour.
 
-```cmd
-python eval/evaluate.py eval/test_set.json eval/results.json
-```
+Retrieval experiments and the end-to-end evaluation are documented separately in `eval/experiments.md`.
 
-`eval/score.py` is copied unchanged from the scoring code in the uploaded bundle. Do not modify its scoring criteria.
+## 10. Safety and Reliability
 
-## Switching from the old Hugging Face index
+The system follows these principles:
 
-If you are updating an existing checkout that previously built `embeddings.npy`, `faiss_index.bin`, and `chunk_manifest.json` with Sentence Transformers, those vectors cannot be reused with Gemini. Keep `final_chunks.json`, but delete only these three generated files from `data/processed/` before rebuilding the vector store. The new Gemini index writes a new manifest identifying the provider, model, dimension, and chunk fingerprint. Do not delete or modify any original PDF.
+- Answers must be grounded in the supplied documents.
+- Unsupported information must not be invented.
+- Relevant document filenames and page numbers should be cited.
+- Requests to modify institute records must be refused.
+- Individual discretionary decisions must not be predicted.
+- Newer circulars take precedence only when they explicitly update or replace an earlier provision.
 
-From CMD, after activating `.venv`, run:
+## 11. Conclusion
 
-```cmd
-del data\processed\embeddings.npy
-del data\processed\faiss_index.bin
-del data\processed\chunk_manifest.json
-python -m helpdesk.vector_store
-```
+The NFIT Student Help Desk demonstrates a document-grounded RAG workflow combining PDF processing, semantic retrieval, hybrid ranking, vector search, and LLM-based answer generation.
 
-The vector-store build uses Gemini API quota. If it returns a quota or rate-limit error, wait for the quota window to reset or check the Gemini API limits for your project; an HF token will not resolve a Gemini quota error.
-
-## Required experiment
-
-The capstone requires at least one measured before-and-after experiment in `eval/experiments.md`. Do not fill in guessed scores. Run the baseline and modified version against the same ten questions, then record the exact scorer output and keep a change only if the measured result improves. The supplied archive did not include the original data-pack README as a separate file; the official brief and question/scoring files were included and checked.
-
-## Important source-precedence rule
-
-The application checks precedence language in the retrieved documents. A newer circular is applied only to provisions it expressly identifies as replaced or amended and from the effective date stated in that source. Retrieval does not apply a blanket score boost to newer circulars, and it does not infer that an entire older document has been superseded.
-
-## Submission and Git safety
-
-- Keep your API key only in `.env`; do not commit it.
-- Keep the local `data/` directory out of Git.
-- Commit your work in stages from your own GitHub account, as the brief requires.
-- Be prepared to explain document extraction, table-safe chunking, semantic/keyword retrieval, clause matching, source precedence, evidence validation, and evaluation in the viva.
+The implementation emphasizes traceable answers, reliable source references, and controlled responses to unsupported requests.
